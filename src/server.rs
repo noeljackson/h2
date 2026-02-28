@@ -1660,13 +1660,18 @@ impl proto::Peer for Peer {
         // header
         if let Some(authority) = pseudo.authority {
             let maybe_authority = uri::Authority::from_maybe_shared(authority.clone().into_inner());
-            parts.authority = Some(maybe_authority.or_else(|why| {
-                malformed!(
-                    "malformed headers: malformed authority ({:?}): {}",
-                    authority,
-                    why,
-                )
-            })?);
+            match maybe_authority {
+                Ok(authority) => parts.authority = Some(authority),
+                Err(why) => {
+                    // Relaxed validation: accept requests with non-standard authority
+                    // values (e.g. Unix domain socket paths sent by Go gRPC clients).
+                    tracing::warn!(
+                        "ignoring malformed authority ({:?}): {}",
+                        authority,
+                        why,
+                    );
+                }
+            }
         }
 
         // A :scheme is required, except CONNECT.
